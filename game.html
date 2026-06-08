@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Мемори-матч | Игра на память</title>
+    <style>
+        /* === Полностью сохраняем стили из solitare.html с небольшими адаптациями === */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+        }
+
+        /* Контейнер игры — полное соответствие solitaire стилю */
+        .memory-container {
+            max-width: 1000px;
+            width: 100%;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 1.5rem;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.15);
+            overflow: hidden;
+            position: relative;
+            user-select: none;
+        }
+
+        /* Заголовок — в точности как в solitare */
+        .game-header {
+            background: linear-gradient(135deg, #2563eb, #4f8dff);
+            color: white;
+            padding: 1.2rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .game-header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.12) 0%, transparent 70%);
+            animation: rotate-bg 25s linear infinite;
+        }
+
+        @keyframes rotate-bg {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .game-title {
+            font-size: 1.8rem;
+            font-weight: 800;
+            margin-bottom: 0.25rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .game-subtitle {
+            font-size: 0.85rem;
+            opacity: 0.9;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Игровое поле */
+        .game-content {
+            padding: 1.5rem;
+            background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+            min-height: 550px;
+        }
+
+        /* Статистика — как в solitaire */
+        .stats-container {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+            padding: 0.5rem;
+            background: rgba(255,255,255,0.7);
+            backdrop-filter: blur(8px);
+            border-radius: 2rem;
+        }
+
+        .stat-card {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            background: white;
+            padding: 0.5rem 1.2rem;
+            border-radius: 2rem;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #6c727f;
+        }
+
+        .stat-value {
+            font-size: 1.25rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-value.moves { color: #2563eb; }
+        .stat-value.timer { color: #059669; }
+        .stat-value.pairs { color: #8b5cf6; }
+
+        /* Игровая сетка — карточки в стиле solitaire */
+        .game-board {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.8rem;
+            max-width: 700px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        /* Карточки — стилизованы под карты из solitaire */
+        .memory-card {
+            aspect-ratio: 3 / 4;
+            background: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.1);
+            cursor: pointer;
+            position: relative;
+            transition: all 0.25s ease;
+            transform-style: preserve-3d;
+            border: 1.5px solid #e2e8f0;
+        }
+
+        .memory-card.flipped {
+            transform: rotateY(180deg);
+        }
+
+        .memory-card.matched {
+            visibility: hidden;
+            opacity: 0;
+            transform: scale(0.9);
+            pointer-events: none;
+            transition: visibility 0.2s, opacity 0.2s, transform 0.2s;
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 0.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+
+        .card-front {
+            background: white;
+            transform: rotateY(180deg);
+            color: #1f2937;
+        }
+
+        .card-front.hearts, .card-front.diamonds { color: #dc2626; }
+        .card-front.clubs, .card-front.spades { color: #1f2937; }
+
+        .card-back {
+            background: linear-gradient(135deg, #2563eb, #4f8dff);
+            transform: rotateY(0deg);
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        .card-back::after {
+            content: "?";
+            color: rgba(255,255,255,0.7);
+            font-size: 2.2rem;
+            font-weight: bold;
+        }
+
+        /* Управление */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 0.8rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 0.7rem 1.5rem;
+            border: none;
+            border-radius: 2rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            letter-spacing: 0.3px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #2563eb, #4f8dff);
+            color: white;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        }
+
+        .btn-primary:active {
+            transform: scale(0.96);
+        }
+
+        .btn-secondary {
+            background: white;
+            color: #2563eb;
+            border: 1.5px solid #2563eb;
+        }
+
+        .btn-secondary:active {
+            background: #eef2ff;
+        }
+
+        /* Сообщение о победе — точная копия стиля из solitaire */
+        .win-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 1.8rem;
+            border-radius: 1.2rem;
+            box-shadow: 0 20px 35px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            z-index: 2000;
+            width: 90%;
+            max-width: 320px;
+            border: 1px solid rgba(37, 99, 235, 0.2);
+        }
+
+        .win-message h2 {
+            font-size: 1.6rem;
+            color: #2563eb;
+            margin-bottom: 0.8rem;
+        }
+
+        .win-stats {
+            background: #f8fafc;
+            border-radius: 0.8rem;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+
+        .win-stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Адаптивность */
+        @media (max-width: 640px) {
+            .cards-grid {
+                gap: 0.6rem;
+            }
+            .card-front, .card-back {
+                font-size: 1.8rem;
+            }
+            .stat-card {
+                padding: 0.4rem 0.9rem;
+            }
+            .stat-value {
+                font-size: 1rem;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .cards-grid {
+                gap: 0.5rem;
+            }
+            .card-front, .card-back {
+                font-size: 1.4rem;
+            }
+            .btn {
+                padding: 0.5rem 1rem;
+                font-size: 0.75rem;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="memory-container" id="memory-widget">
+    <div class="game-header">
+        <h1 class="game-title">🎴 Мемори-матч</h1>
+        <p class="game-subtitle">Найди все пары одинаковых карт</p>
+    </div>
+
+    <div class="game-content">
+        <div class="stats-container">
+            <div class="stat-card">
+                <span class="stat-label">Пары:</span>
+                <span id="pairs-count" class="stat-value pairs">0</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Ходы:</span>
+                <span id="moves-count" class="stat-value moves">0</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Время:</span>
+                <span id="timer-display" class="stat-value timer">00:00</span>
+            </div>
+        </div>
+
+        <div class="game-board">
+            <div id="cards-grid" class="cards-grid"></div>
+        </div>
+
+        <div class="controls">
+            <button id="new-game-btn" class="btn btn-primary">🔄 Новая игра</button>
+            <button id="restart-btn" class="btn btn-secondary">♻️ Заново</button>
+        </div>
+
+        <div id="win-message" class="win-message hidden">
+            <h2>🎉 Победа!</h2>
+            <p>Отличная память! Все пары собраны</p>
+            <div class="win-stats">
+                <div class="win-stat-row">
+                    <span class="win-stat-label">Ходы:</span>
+                    <span id="win-moves" class="win-stat-value">0</span>
+                </div>
+                <div class="win-stat-row">
+                    <span class="win-stat-label">Время:</span>
+                    <span id="win-time" class="win-stat-value">00:00</span>
+                </div>
+            </div>
+            <button id="play-again-btn" class="btn btn-primary">Играть снова</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ---------- НАСТРОЙКИ ИГРЫ ----------
+        const ICONS = [
+            '🍎', '🍒', '🍊', '🍉',  // фрукты
+            '🐶', '🐱', '🐭', '🐹',  // животные
+            '⭐', '🌙', '☀️', '🌈'    // символы
+        ];
+        
+        // Выбираем 8 пар (16 карточек) для игры
+        const PAIR_COUNT = 8;
+        const gameIcons = ICONS.slice(0, PAIR_COUNT);
+        
+        // Состояние игры
+        let cards = [];            // массив объектов { icon, matched, element, id }
+        let moves = 0;
+        let matchedPairs = 0;
+        let timer = 0;
+        let timerInterval = null;
+        let lockBoard = false;     // блокировка во время анимации/проверки
+        let firstCard = null;
+        let secondCard = null;
+        let startTime = null;
+        
+        // DOM элементы
+        const gridContainer = document.getElementById('cards-grid');
+        const movesEl = document.getElementById('moves-count');
+        const timerEl = document.getElementById('timer-display');
+        const pairsEl = document.getElementById('pairs-count');
+        const winMessageDiv = document.getElementById('win-message');
+        const winMovesSpan = document.getElementById('win-moves');
+        const winTimeSpan = document.getElementById('win-time');
+        const newGameBtn = document.getElementById('new-game-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        
+        // ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ----------
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        function updateUI() {
+            movesEl.textContent = moves;
+            pairsEl.textContent = `${matchedPairs} / ${PAIR_COUNT}`;
+            if (startTime !== null && !timerInterval) {
+                // Таймер еще не запущен, но игра активна
+                startTimer();
+            }
+        }
+        
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            if (startTime === null) {
+                startTime = Date.now();
+                timer = 0;
+            }
+            timerInterval = setInterval(() => {
+                if (!lockBoard && !winMessageDiv.classList.contains('hidden')) return;
+                if (startTime) {
+                    const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                    if (elapsed !== timer) {
+                        timer = elapsed;
+                        timerEl.textContent = formatTime(timer);
+                    }
+                }
+            }, 200);
+        }
+        
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+        
+        function resetGame(keepStartTime = false) {
+            // Сброс состояния
+            stopTimer();
+            if (!keepStartTime) {
+                startTime = null;
+                timer = 0;
+                timerEl.textContent = formatTime(0);
+            }
+            moves = 0;
+            matchedPairs = 0;
+            firstCard = null;
+            secondCard = null;
+            lockBoard = false;
+            
+            movesEl.textContent = moves;
+            pairsEl.textContent = `0 / ${PAIR_COUNT}`;
+            winMessageDiv.classList.add('hidden');
+            
+            // Создание новой колоды
+            createShuffledCards();
+            renderBoard();
+            updateUI();
+            startTimer();
+        }
+        
+        // Создание перемешанных карт
+        function createShuffledCards() {
+            let deck = [];
+            // Создаем по 2 карты на каждую иконку
+            for (let i = 0; i < gameIcons.length; i++) {
+                deck.push({ icon: gameIcons[i], matched: false, id: Math.random() });
+                deck.push({ icon: gameIcons[i], matched: false, id: Math.random() });
+            }
+            // Перемешивание (Fisher-Yates)
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            cards = deck;
+        }
+        
+        function renderBoard() {
+            gridContainer.innerHTML = '';
+            cards.forEach((card, idx) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = 'memory-card';
+                if (card.matched) {
+                    cardEl.classList.add('matched');
+                }
+                cardEl.dataset.index = idx;
+                
+                // Передняя сторона (с иконкой)
+                const front = document.createElement('div');
+                front.className = `card-front ${getSuitClass(card.icon)}`;
+                front.textContent = card.icon;
+                
+                // Задняя сторона (рубашка)
+                const back = document.createElement('div');
+                back.className = 'card-back';
+                
+                cardEl.appendChild(front);
+                cardEl.appendChild(back);
+                
+                // Если карта уже открыта (временно) или совпала
+                if (card.isFlipped || card.matched) {
+                    cardEl.classList.add('flipped');
+                } else {
+                    cardEl.classList.remove('flipped');
+                }
+                
+                cardEl.addEventListener('click', () => onCardClick(idx));
+                gridContainer.appendChild(cardEl);
+                card.element = cardEl;
+            });
+        }
+        
+        // Простая эмуляция мастей для стилизации (по иконке можно определить "цвет")
+        function getSuitClass(icon) {
+            // Условно: фрукты и животные — тёмные, символы — цветные
+            const fruits = ['🍎', '🍒', '🍊', '🍉'];
+            const animals = ['🐶', '🐱', '🐭', '🐹'];
+            if (fruits.includes(icon) || animals.includes(icon)) {
+                return 'hearts'; // красный стиль
+            }
+            return 'spades'; // тёмный стиль
+        }
+        
+        // Обработка клика по карте
+        function onCardClick(index) {
+            if (lockBoard) return;
+            const card = cards[index];
+            if (card.matched) return;
+            if (card.isFlipped) return;
+            
+            // Если уже выбраны две карты и они не совпали — блокируем и сбрасываем после таймаута
+            if (firstCard !== null && secondCard !== null) {
+                return;
+            }
+            
+            // Открываем карту
+            flipCardOpen(index);
+            
+            // Логика выбора
+            if (firstCard === null) {
+                firstCard = { index, card: cards[index] };
+            } else if (secondCard === null && firstCard.index !== index) {
+                secondCard = { index, card: cards[index] };
+                moves++;
+                updateUI();
+                checkMatch();
+            }
+        }
+        
+        function flipCardOpen(index) {
+            const card = cards[index];
+            if (card.matched) return;
+            card.isFlipped = true;
+            if (card.element) {
+                card.element.classList.add('flipped');
+            }
+        }
+        
+        function flipCardClose(index) {
+            const card = cards[index];
+            if (!card.matched) {
+                card.isFlipped = false;
+                if (card.element) {
+                    card.element.classList.remove('flipped');
+                }
+            }
+        }
+        
+        function checkMatch() {
+            const card1 = firstCard.card;
+            const card2 = secondCard.card;
+            
+            if (card1.icon === card2.icon) {
+                // Совпадение!
+                card1.matched = true;
+                card2.matched = true;
+                matchedPairs++;
+                pairsEl.textContent = `${matchedPairs} / ${PAIR_COUNT}`;
+                
+                // Добавляем эффект совпадения
+                if (card1.element) card1.element.classList.add('matched');
+                if (card2.element) card2.element.classList.add('matched');
+                
+                // Очищаем временные флипы
+                firstCard = null;
+                secondCard = null;
+                
+                // Проверка на победу
+                if (matchedPairs === PAIR_COUNT) {
+                    gameWin();
+                }
+            } else {
+                // Не совпали, блокируем доску и переворачиваем обратно
+                lockBoard = true;
+                setTimeout(() => {
+                    if (firstCard && !firstCard.card.matched) flipCardClose(firstCard.index);
+                    if (secondCard && !secondCard.card.matched) flipCardClose(secondCard.index);
+                    firstCard = null;
+                    secondCard = null;
+                    lockBoard = false;
+                }, 700);
+            }
+        }
+        
+        function gameWin() {
+            stopTimer();
+            // Финальное время
+            if (startTime) {
+                timer = Math.floor((Date.now() - startTime) / 1000);
+                timerEl.textContent = formatTime(timer);
+            }
+            winMovesSpan.textContent = moves;
+            winTimeSpan.textContent = formatTime(timer);
+            winMessageDiv.classList.remove('hidden');
+            lockBoard = true; // блокируем клики на время показа окна
+        }
+        
+        // Полностью новая игра (сброс всего, новый порядок карт)
+        function newGame() {
+            stopTimer();
+            startTime = null;
+            timer = 0;
+            timerEl.textContent = formatTime(0);
+            moves = 0;
+            matchedPairs = 0;
+            firstCard = null;
+            secondCard = null;
+            lockBoard = false;
+            movesEl.textContent = moves;
+            pairsEl.textContent = `0 / ${PAIR_COUNT}`;
+            winMessageDiv.classList.add('hidden');
+            
+            createShuffledCards();
+            renderBoard();
+            startTimer();
+        }
+        
+        // Рестарт с теми же картами (просто сброс прогресса, карты остаются те же)
+        function restartGame() {
+            if (timerInterval) stopTimer();
+            // Сбрасываем matched и isFlipped у всех карт
+            for (let i = 0; i < cards.length; i++) {
+                cards[i].matched = false;
+                cards[i].isFlipped = false;
+                if (cards[i].element) {
+                    cards[i].element.classList.remove('flipped', 'matched');
+                }
+            }
+            moves = 0;
+            matchedPairs = 0;
+            firstCard = null;
+            secondCard = null;
+            lockBoard = false;
+            // Таймер продолжаем, если он был, иначе стартуем
+            if (startTime === null) {
+                startTime = Date.now();
+                timer = 0;
+                timerEl.textContent = formatTime(0);
+            }
+            movesEl.textContent = moves;
+            pairsEl.textContent = `0 / ${PAIR_COUNT}`;
+            winMessageDiv.classList.add('hidden');
+            renderBoard();   // обновляем отображение
+            startTimer();
+        }
+        
+        // ---------- ИНИЦИАЛИЗАЦИЯ ----------
+        function init() {
+            createShuffledCards();
+            renderBoard();
+            startTimer();
+            
+            // Обработчики кнопок
+            newGameBtn.addEventListener('click', () => {
+                newGame();
+            });
+            restartBtn.addEventListener('click', () => {
+                if (winMessageDiv.classList.contains('hidden')) {
+                    restartGame();
+                } else {
+                    newGame();
+                }
+            });
+            playAgainBtn.addEventListener('click', () => {
+                newGame();
+            });
+        }
+        
+        // Запуск игры
+        init();
+    })();
+</script>
+</body>
+</html>
